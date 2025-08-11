@@ -1,0 +1,266 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Interactive Square of 9 Wheel — Visual + Calculator</title>
+  <style>
+    :root{--bg:#0f1724;--card:#0b1220;--accent:#10b981;--muted:#94a3b8;--glass: rgba(255,255,255,0.03)}
+    html,body{height:100%;margin:0;background:linear-gradient(180deg,#071024 0%, #071827 60%);color:#e6eef6;font-family:Inter,Segoe UI,Roboto,Helvetica,Arial,sans-serif}
+    .wrap{max-width:1100px;margin:18px auto;padding:18px;display:grid;grid-template-columns:1fr 420px;gap:18px}
+    .card{background:var(--card);border-radius:12px;padding:14px;box-shadow:0 6px 30px rgba(2,6,23,0.6);border:1px solid rgba(255,255,255,0.03)}
+    h1{font-size:18px;margin:0 0 8px}
+    .controls {display:flex;flex-direction:column;gap:10px}
+    .row{display:flex;gap:8px}
+    label{font-size:12px;color:var(--muted)}
+    input[type=date], input[type=number], select {width:100%;padding:8px;border-radius:8px;border:1px solid rgba(255,255,255,0.06);background:transparent;color:inherit}
+    button{background:var(--accent);border:none;padding:8px 10px;border-radius:8px;color:#052018;font-weight:600;cursor:pointer}
+    .small{font-size:12px;color:var(--muted)}
+    #wheelWrap{display:flex;align-items:center;justify-content:center;padding:10px}
+    svg{width:100%;height:auto;max-height:820px}
+    .targets{margin-top:10px;display:grid;grid-template-columns:1fr 1fr;gap:8px}
+    .chip{background:var(--glass);padding:8px;border-radius:8px;border:1px solid rgba(255,255,255,0.03)}
+    .foot{font-size:12px;color:var(--muted);margin-top:12px}
+    .legend{display:flex;gap:8px;flex-wrap:wrap}
+    .legend .item{font-size:12px;padding:6px 8px;border-radius:8px;background:rgba(255,255,255,0.02)}
+    .hint{font-size:12px;color:var(--muted)}
+    .controls .row-wide{display:flex;gap:8px;align-items:center}
+    a.link{color:var(--accent);text-decoration:none}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card">
+      <h1>Interactive Square of 9 — Visual Wheel (Dates & Degrees)</h1>
+      <div class="small">Wheel generated as a spiral grid (19×19 -> 361 numbers). Move <strong>Zero Date</strong> to align a calendar day to the wheel; hover numbers to see their degree & mapped date.</div>
+
+      <div id="wheelWrap" style="margin-top:12px">
+        <svg id="wheelSVG" viewBox="0 0 900 900" preserveAspectRatio="xMidYMid meet"></svg>
+      </div>
+
+      <div class="foot small">Notes: This interactive maps a 360° Gann year to days (default 360→360 mapping). You can adjust calendar mapping in controls. Use the controls on the right to test prices, decimal-shift for low-priced stocks, and place Zero on any date.</div>
+    </div>
+
+    <div class="card">
+      <h1>Controls & Calculator</h1>
+      <div class="controls">
+        <div>
+          <label>Zero Date (align this day to angle 0° on wheel)</label>
+          <div class="row" style="margin-top:6px"><input id="zeroDate" type="date" value="2025-08-11"/></div>
+          <div class="small hint">Wheel maps each degree to one day. Zero date = angle reference. Change to see which prices align 90/180/270° from that date.</div>
+        </div>
+
+        <div>
+          <label>Calendar mapping: days per circle (Gann used 360; set 360–366)</label>
+          <div class="row"><select id="daysPerCircle"><option value="360">360 (default)</option><option value="365">365</option><option value="366">366 (leap)</option></select></div>
+        </div>
+
+        <hr style="border:none;border-top:1px solid rgba(255,255,255,0.03)">
+
+        <div>
+          <label>Price (input a reference price)</label>
+          <div class="row"><input id="priceIn" type="number" step="any" value="26"/></div>
+          <div style="margin-top:6px" class="row"><label style="width:140px">Decimal-shift for low-priced</label><select id="decShift"><option value="1">No shift</option><option value="10">×10 (e.g. 5.48→54.8)</option><option value="100">×100</option></select></div>
+
+          <div class="targets" style="margin-top:10px">
+            <div class="chip" id="t90">90°: —</div>
+            <div class="chip" id="t180">180°: —</div>
+            <div class="chip" id="t270">270°: —</div>
+            <div class="chip" id="t360">360°: —</div>
+          </div>
+
+          <div style="margin-top:8px" class="small">Multi-cycle: <input id="multCycles" type="number" value="1" min="1" style="width:80px;margin-left:6px"/></div>
+          <div style="margin-top:8px" class="small">Formula used: 90° = (sqrt(P)+0.5)^2, 180° = (sqrt(P)+1)^2, 360° = (sqrt(P)+2)^2. For k cycles add/subtract 2*k to sqrt.</div>
+          <div style="margin-top:8px" class="row"><button id="computeBtn">Compute Targets & Highlight on Wheel</button><button id="resetBtn" style="background:#334155;color:#e6eef6">Reset View</button></div>
+        </div>
+
+        <hr style="border:none;border-top:1px solid rgba(255,255,255,0.03)">
+
+        <div>
+          <label>Hover / Click info</label>
+          <div class="small">Hover any cell on the wheel to see: number, its polar degree, mapped calendar date (based on Zero Date & days-per-circle). Click a cell to pin it.</div>
+        </div>
+
+        <div class="legend">
+          <div class="item">Green outline = highlighted target</div>
+          <div class="item">Hover = tooltip (number / degree / date)</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+<script>
+// ---------- Utilities ----------
+function generateSpiral(n) { // fixed version
+  const grid = Array.from({ length: n }, () => Array(n).fill(null));
+  let x = Math.floor(n / 2);
+  let y = Math.floor(n / 2);
+  let num = 1;
+  let stepSize = 1;
+  grid[y][x] = num++;
+
+  while (num <= n * n) {
+    for (let i = 0; i < stepSize && num <= n * n; i++) { x++; grid[y][x] = num++; }
+    for (let i = 0; i < stepSize && num <= n * n; i++) { y--; grid[y][x] = num++; }
+    stepSize++;
+    for (let i = 0; i < stepSize && num <= n * n; i++) { x--; grid[y][x] = num++; }
+    for (let i = 0; i < stepSize && num <= n * n; i++) { y++; grid[y][x] = num++; }
+    stepSize++;
+  }
+  return { grid, cx: Math.floor(n / 2), cy: Math.floor(n / 2) };
+}
+
+function normalizeAngle(a){ let x = a<0 ? 360 + a : a; return (x+90)%360; }
+
+const svg = document.getElementById('wheelSVG');
+const N = 19;
+const CELL = 36;
+const PAD=20;
+const size = N*CELL+PAD*2;
+svg.setAttribute('viewBox',`0 0 ${size} ${size}`);
+const {grid,cx,cy} = generateSpiral(N);
+const center = {x: size/2, y: size/2};
+
+const gCells = document.createElementNS('http://www.w3.org/2000/svg','g');
+svg.appendChild(gCells);
+
+let cells = [];
+let renderQueue = [];
+
+for(let r=0;r<N;r++){
+  for(let c=0;c<N;c++){
+    const num = grid[r][c];
+    if(!num) continue;
+    const xpos = PAD + c*CELL + CELL/2;
+    const ypos = PAD + r*CELL + CELL/2;
+    const angle = Math.atan2(ypos-center.y,xpos-center.x)*180/Math.PI;
+    renderQueue.push({num,x:xpos,y:ypos,angle});
+  }
+}
+
+// Batch render to avoid UI freeze
+function renderBatch(){
+  let count = 0;
+  while(renderQueue.length && count < 20){
+    const cell = renderQueue.shift();
+    const group = document.createElementNS('http://www.w3.org/2000/svg','g');
+    group.setAttribute('transform',`translate(${cell.x},${cell.y})`);
+    const rect = document.createElementNS('http://www.w3.org/2000/svg','rect');
+    rect.setAttribute('x',-CELL/2+1);
+    rect.setAttribute('y',-CELL/2+1);
+    rect.setAttribute('width',CELL-2);
+    rect.setAttribute('height',CELL-2);
+    rect.setAttribute('rx',6);
+    rect.setAttribute('fill','rgba(255,255,255,0.01)');
+    rect.setAttribute('stroke','rgba(255,255,255,0.02)');
+    const txt = document.createElementNS('http://www.w3.org/2000/svg','text');
+    txt.setAttribute('text-anchor','middle');
+    txt.setAttribute('alignment-baseline','middle');
+    txt.setAttribute('font-size',9);
+    txt.setAttribute('fill','#e6eef6');
+    txt.textContent = cell.num;
+    group.appendChild(rect);
+    group.appendChild(txt);
+    gCells.appendChild(group);
+    cells.push({...cell,group,rect,txt});
+    count++;
+  }
+  if(renderQueue.length) requestAnimationFrame(renderBatch);
+  else attachEvents();
+}
+requestAnimationFrame(renderBatch);
+
+// Tooltip
+const tooltip = document.createElementNS('http://www.w3.org/2000/svg','g');
+const tipRect = document.createElementNS('http://www.w3.org/2000/svg','rect');
+tipRect.setAttribute('fill','rgba(2,6,23,0.9)');
+tipRect.setAttribute('rx',6);
+tipRect.setAttribute('width',120);
+tipRect.setAttribute('height',46);
+tipRect.setAttribute('x',0);
+tipRect.setAttribute('y',0);
+const tipText1 = document.createElementNS('http://www.w3.org/2000/svg','text');
+tipText1.setAttribute('x',8); tipText1.setAttribute('y',16);
+tipText1.setAttribute('font-size',11); tipText1.setAttribute('fill','#bfe9cf');
+const tipText2 = document.createElementNS('http://www.w3.org/2000/svg','text');
+tipText2.setAttribute('x',8); tipText2.setAttribute('y',32);
+tipText2.setAttribute('font-size',10); tipText2.setAttribute('fill','#9fbdb0');
+tooltip.appendChild(tipRect);
+tooltip.appendChild(tipText1);
+tooltip.appendChild(tipText2);
+tooltip.setAttribute('visibility','hidden');
+svg.appendChild(tooltip);
+
+let pinned = null;
+
+function attachEvents(){
+  cells.forEach(cell=>{
+    cell.group.style.cursor='pointer';
+    cell.group.addEventListener('mousemove', ()=>{
+      tooltip.setAttribute('transform',`translate(${cell.x+12},${cell.y-24})`);
+      const deg = Math.round(normalizeAngle(cell.angle));
+      const zeroDate = document.getElementById('zeroDate').value? new Date(document.getElementById('zeroDate').value): new Date();
+      const daysPerCircle = parseInt(document.getElementById('daysPerCircle').value||360);
+      const dayIndex = Math.round(deg * (daysPerCircle/360));
+      const mapped = new Date(zeroDate); mapped.setDate(mapped.getDate()+dayIndex);
+      tipText1.textContent = `#${cell.num}  — ${deg}°`;
+      tipText2.textContent = mapped.toISOString().slice(0,10);
+      tooltip.setAttribute('visibility','visible');
+      cell.rect.setAttribute('stroke','rgba(16,185,129,0.9)');
+    });
+    cell.group.addEventListener('mouseleave',()=>{
+      tooltip.setAttribute('visibility','hidden');
+      if(pinned !== cell) cell.rect.setAttribute('stroke','rgba(255,255,255,0.02)');
+    });
+    cell.group.addEventListener('click', ()=>{
+      if(pinned && pinned!==cell) pinned.rect.setAttribute('stroke','rgba(255,255,255,0.02)');
+      pinned = cell; cell.rect.setAttribute('stroke','rgba(250,130,100,0.95)');
+    });
+  });
+}
+
+function computeTargets(){
+  const raw = parseFloat(document.getElementById('priceIn').value);
+  const shift = Number(document.getElementById('decShift').value || 1);
+  const P0 = raw * shift;
+  if(isNaN(P0) || P0<=0) return alert('Enter a valid positive price');
+  const sq = Math.sqrt(P0);
+  const cycles = Math.max(1, parseInt(document.getElementById('multCycles').value||1));
+  const t90 = Math.pow(sq + 0.5, 2);
+  const t180 = Math.pow(sq + 1.0, 2);
+  const t270 = Math.pow(sq + 1.5, 2);
+  const t360 = Math.pow(sq + 2.0*cycles, 2);
+  const out90 = (t90/shift).toFixed(4);
+  const out180 = (t180/shift).toFixed(4);
+  const out270 = (t270/shift).toFixed(4);
+  const out360 = (t360/shift).toFixed(4);
+  document.getElementById('t90').textContent = `90°: ${out90}`;
+  document.getElementById('t180').textContent = `180°: ${out180}`;
+  document.getElementById('t270').textContent = `270°: ${out270}`;
+  document.getElementById('t360').textContent = `360°: ${out360}`;
+
+  const targets = [parseFloat(out90), parseFloat(out180), parseFloat(out270), parseFloat(out360)];
+  cells.forEach(c=> c.rect.setAttribute('stroke','rgba(255,255,255,0.02)'));
+  for(let i=0;i<targets.length;i++){
+    const t = Math.round(targets[i]);
+    let best = cells.reduce((a,b)=> Math.abs(b.num - t) < Math.abs(a.num - t)? b:a );
+    best.rect.setAttribute('stroke','rgba(16,185,129,0.95)');
+  }
+}
+
+document.getElementById('computeBtn').addEventListener('click', computeTargets);
+document.getElementById('resetBtn').addEventListener('click', ()=>{
+  document.getElementById('priceIn').value='26';
+  document.getElementById('decShift').value='1';
+  document.getElementById('multCycles').value='1';
+  cells.forEach(c=>c.rect.setAttribute('stroke','rgba(255,255,255,0.02)'));
+  document.getElementById('t90').textContent='90°: —';
+  document.getElementById('t180').textContent='180°: —';
+  document.getElementById('t270').textContent='270°: —';
+  document.getElementById('t360').textContent='360°: —';
+  pinned=null;
+  tooltip.setAttribute('visibility','hidden');
+});
+</script>
+</body>
+</html>
